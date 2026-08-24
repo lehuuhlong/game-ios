@@ -8,6 +8,7 @@ import 'screens/home_screen.dart';
 import 'services/app_settings_service.dart';
 import 'services/supabase_service.dart';
 import 'utils/constants.dart';
+import 'utils/env_config.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────────
 /// MAIN — App entry point with Supabase Cloud Initialization
@@ -16,19 +17,25 @@ import 'utils/constants.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Supabase Cloud Database at root startup
-  try {
-    await Supabase.initialize(
-      url: 'https://fcyvuhjcojzklatcmuib.supabase.co',
-      // ignore: deprecated_member_use
-      anonKey: 'sb_publishable_4nNu392JgQPVVqJdLeH96w_lZDm-FO9',
-      authOptions: const FlutterAuthClientOptions(
-        authFlowType: AuthFlowType.pkce,
-      ),
-    );
-  } catch (e) {
-    debugPrint('Supabase main startup note: $e');
+  // Load environment variables from .env
+  await EnvConfig.init();
+
+  // Initialize Supabase Cloud Database at root startup if credentials exist
+  if (EnvConfig.hasSupabaseConfig) {
+    try {
+      await Supabase.initialize(
+        url: EnvConfig.supabaseUrl,
+        // ignore: deprecated_member_use
+        anonKey: EnvConfig.supabaseAnonKey,
+        authOptions: const FlutterAuthClientOptions(
+          authFlowType: AuthFlowType.pkce,
+        ),
+      );
+    } catch (e) {
+      debugPrint('Supabase main startup note: $e');
+    }
   }
+
 
   // Lock to portrait on iOS for optimal gameplay
   SystemChrome.setPreferredOrientations([

@@ -44,7 +44,8 @@ local.properties
 
 # ─── Environment & Secrets ───────────────────────────
 .env
-*.env.*
+.env.*
+!.env.example
 *.jks
 *.keystore
 key.properties

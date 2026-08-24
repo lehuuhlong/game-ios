@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../utils/env_config.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────────
 /// SUPABASE SERVICE — 100% Realtime Cloud Database Integration
@@ -14,8 +15,8 @@ class SupabaseService extends ChangeNotifier {
   static const String _supabaseAnonKey = 'arcade_supabase_anon_key';
   static const String _localUserIdKey = 'arcade_local_user_uuid';
 
-  String _supabaseUrl = 'https://fcyvuhjcojzklatcmuib.supabase.co';
-  String _supabaseAnonKeyVal = 'sb_publishable_4nNu392JgQPVVqJdLeH96w_lZDm-FO9';
+  String _supabaseUrl = EnvConfig.supabaseUrl;
+  String _supabaseAnonKeyVal = EnvConfig.supabaseAnonKey;
 
   bool _isInitialized = false;
   bool _isLoading = false;
@@ -59,6 +60,32 @@ class SupabaseService extends ChangeNotifier {
     }
   }
 
+  static final RegExp _uuidRegex = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
+  static bool _isValidUuid(String? id) {
+    if (id == null) return false;
+    return _uuidRegex.hasMatch(id.trim());
+  }
+
+  /// Generates standard RFC 4122 v4 UUID
+  static String _generateUuidV4() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+    bytes[8] = (bytes[8] & 0x3f) | 0x80; // variant RFC 4122
+
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20, 32)}';
+  }
+
+  String get _effectiveUserId {
+    if (_isValidUuid(_userId)) return _userId!;
+    _userId = _generateUuidV4();
+    return _userId!;
+  }
+
   Future<void> _loadLocalProfile() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -66,8 +93,9 @@ class SupabaseService extends ChangeNotifier {
       _avatar = prefs.getString(_avatarKey) ?? '🌟';
 
       var localId = prefs.getString(_localUserIdKey);
-      if (localId == null) {
-        localId = 'usr_${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(99999)}';
+      // Ensure user ID conforms to standard UUID v4 for PostgreSQL uuid column compatibility
+      if (localId == null || !_isValidUuid(localId)) {
+        localId = _generateUuidV4();
         await prefs.setString(_localUserIdKey, localId);
       }
       _userId = localId;
@@ -124,14 +152,16 @@ class SupabaseService extends ChangeNotifier {
         try {
           if (client.auth.currentUser == null) {
             final authRes = await client.auth.signInAnonymously();
-            if (authRes.user?.id != null) {
+            if (authRes.user?.id != null && _isValidUuid(authRes.user!.id)) {
               _userId = authRes.user!.id;
+              await prefs.setString(_localUserIdKey, _userId!);
             }
-          } else {
-            _userId = client.auth.currentUser?.id;
+          } else if (_isValidUuid(client.auth.currentUser?.id)) {
+            _userId = client.auth.currentUser!.id;
+            await prefs.setString(_localUserIdKey, _userId!);
           }
         } catch (authErr) {
-          debugPrint('Anonymous Auth note (using local ID): $authErr');
+          debugPrint('Anonymous Auth note (using local UUID): $authErr');
         }
       }
 
@@ -171,16 +201,17 @@ class SupabaseService extends ChangeNotifier {
   /// Sync profile with Supabase public.profiles table.
   Future<void> syncProfile() async {
     final client = _client;
-    if (!_isInitialized || client == null || _userId == null) return;
+    if (!_isInitialized || client == null) return;
 
+    final uId = _effectiveUserId;
     try {
       await client.from('profiles').upsert({
-        'id': _userId,
+        'id': uId,
         'username': _username,
         'avatar': _avatar,
         'updated_at': DateTime.now().toIso8601String(),
       });
-      debugPrint('✓ Profile synced to Supabase for $_username (ID: $_userId)');
+      debugPrint('✓ Profile synced to Supabase for $_username (ID: $uId)');
     } catch (e) {
       debugPrint('Error syncing profile to Supabase: $e');
     }
@@ -189,11 +220,12 @@ class SupabaseService extends ChangeNotifier {
   /// Save 2048 game score directly to Supabase public.game_2048_scores.
   Future<void> save2048Score(int score, {int maxTile = 2048}) async {
     final client = _client;
-    if (!_isInitialized || client == null || _userId == null || score <= 0) return;
+    if (!_isInitialized || client == null || score <= 0) return;
 
+    final uId = _effectiveUserId;
     try {
       await client.from('game_2048_scores').insert({
-        'user_id': _userId,
+        'user_id': uId,
         'username': _username,
         'score': score,
         'max_tile': maxTile,
@@ -214,11 +246,12 @@ class SupabaseService extends ChangeNotifier {
     required int totalMoves,
   }) async {
     final client = _client;
-    if (!_isInitialized || client == null || _userId == null) return;
+    if (!_isInitialized || client == null) return;
 
+    final uId = _effectiveUserId;
     try {
       await client.from('caro_matches').insert({
-        'user_id': _userId,
+        'user_id': uId,
         'username': _username,
         'mode': mode,
         'difficulty': difficulty,
