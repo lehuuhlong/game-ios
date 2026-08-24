@@ -6,9 +6,11 @@ import '../../../services/supabase_service.dart';
 import '../models/caro_model.dart';
 import '../providers/caro_provider.dart';
 import '../widgets/caro_board_widget.dart';
+import '../widgets/caro_online_lobby_sheet.dart';
+import '../widgets/caro_online_status_header.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────────
-/// CARO SCREEN — Gomoku Main Gameplay Screen
+/// CARO SCREEN — Gomoku Main Gameplay Screen (VS AI Bot & Online Realtime)
 /// ─────────────────────────────────────────────────────────────────────────────
 
 class CaroScreen extends StatelessWidget {
@@ -26,11 +28,14 @@ class CaroScreen extends StatelessWidget {
           child: Column(
             children: [
               _buildTopBar(context, caro),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               _buildModeSelector(context, caro),
+              const SizedBox(height: 8),
+              if (caro.gameMode == CaroGameMode.online)
+                const CaroOnlineStatusHeader()
+              else
+                _buildTurnBanner(context, caro),
               const SizedBox(height: 10),
-              _buildTurnBanner(context, caro),
-              const SizedBox(height: 12),
               Expanded(
                 child: Center(
                   child: AspectRatio(
@@ -39,16 +44,21 @@ class CaroScreen extends StatelessWidget {
                       children: [
                         const CaroBoardWidget(),
                         if (caro.isGameOver) _buildWinOverlay(context, caro),
+                        if (caro.gameMode == CaroGameMode.online &&
+                            caro.onlineStatus == CaroOnlineRoomStatus.opponentLeft)
+                          _buildOpponentLeftOverlay(context, caro),
                       ],
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               _buildControlBar(context, caro),
               const SizedBox(height: 6),
               Text(
-                '💡 Tap to place a piece • Pinch with two fingers to zoom / pan board',
+                caro.gameMode == CaroGameMode.online
+                    ? '⚡ Real-time Online Match • Tap to place a piece on your turn'
+                    : '💡 Tap to place a piece • Pinch with two fingers to zoom / pan board',
                 style: TextStyle(
                   fontSize: 11,
                   color: Colors.black.withValues(alpha: 0.45),
@@ -56,7 +66,7 @@ class CaroScreen extends StatelessWidget {
                 ),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
             ],
           ),
         ),
@@ -147,18 +157,26 @@ class CaroScreen extends StatelessWidget {
               children: [
                 Expanded(
                   child: _buildSegmentOption(
-                    label: '2 Players',
-                    icon: CupertinoIcons.person_2_fill,
-                    isSelected: caro.gameMode == CaroGameMode.pvp,
-                    onTap: () => caro.setGameMode(CaroGameMode.pvp),
-                  ),
-                ),
-                Expanded(
-                  child: _buildSegmentOption(
                     label: 'VS AI Bot',
                     icon: Icons.smart_toy_rounded,
                     isSelected: caro.gameMode == CaroGameMode.pve,
                     onTap: () => caro.setGameMode(CaroGameMode.pve),
+                  ),
+                ),
+                Expanded(
+                  child: _buildSegmentOption(
+                    label: 'Online Room',
+                    icon: Icons.wifi_rounded,
+                    isSelected: caro.gameMode == CaroGameMode.online,
+                    onTap: () {
+                      if (caro.gameMode != CaroGameMode.online) {
+                        caro.setGameMode(CaroGameMode.online);
+                        CaroOnlineLobbySheet.show(context);
+                      } else if (caro.onlineStatus == CaroOnlineRoomStatus.idle ||
+                          caro.onlineStatus == CaroOnlineRoomStatus.waitingForOpponent) {
+                        CaroOnlineLobbySheet.show(context);
+                      }
+                    },
                   ),
                 ),
               ],
@@ -192,6 +210,34 @@ class CaroScreen extends StatelessWidget {
                     CupertinoIcons.chevron_down,
                     size: 12,
                     color: Color(0xFF776E65),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ] else if (caro.gameMode == CaroGameMode.online &&
+            caro.onlineStatus == CaroOnlineRoomStatus.idle) ...[
+          const SizedBox(width: 8),
+          GestureDetector(
+            onTap: () => CaroOnlineLobbySheet.show(context),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF8F7A66),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.meeting_room_outlined, size: 14, color: Colors.white),
+                  SizedBox(width: 4),
+                  Text(
+                    'Lobby',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
                   ),
                 ],
               ),
@@ -271,7 +317,7 @@ class CaroScreen extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           _buildPlayerCard(
-            label: caro.gameMode == CaroGameMode.pve ? 'You (X)' : 'Player 1 (X)',
+            label: 'You (X)',
             piece: CaroPiece.x,
             isActive: isX && !caro.isGameOver,
             color: const Color(0xFF2E66FF),
@@ -308,7 +354,7 @@ class CaroScreen extends StatelessWidget {
                   ),
           ),
           _buildPlayerCard(
-            label: caro.gameMode == CaroGameMode.pve ? 'AI Bot (O)' : 'Player 2 (O)',
+            label: 'AI Bot (O)',
             piece: CaroPiece.o,
             isActive: !isX && !caro.isGameOver,
             color: const Color(0xFFFF4838),
@@ -370,6 +416,73 @@ class CaroScreen extends StatelessWidget {
   }
 
   Widget _buildControlBar(BuildContext context, CaroProvider caro) {
+    if (caro.gameMode == CaroGameMode.online) {
+      return Row(
+        children: [
+          Expanded(
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFFE76F51),
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: const Color(0xFFE76F51).withValues(alpha: 0.3)),
+                ),
+              ),
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                _showLeaveRoomConfirm(context, caro);
+              },
+              icon: const Icon(CupertinoIcons.square_arrow_left, size: 16),
+              label: const Text(
+                'Leave Room',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF8F7A66),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                if (caro.onlineStatus == CaroOnlineRoomStatus.idle ||
+                    caro.onlineStatus == CaroOnlineRoomStatus.waitingForOpponent) {
+                  CaroOnlineLobbySheet.show(context);
+                } else if (caro.onlineStatus == CaroOnlineRoomStatus.rematchRequested) {
+                  caro.acceptOnlineRematch();
+                } else {
+                  caro.requestOnlineRematch();
+                }
+              },
+              icon: Icon(
+                caro.onlineStatus == CaroOnlineRoomStatus.rematchRequested
+                    ? Icons.check_circle_outline_rounded
+                    : CupertinoIcons.arrow_counterclockwise,
+                size: 16,
+              ),
+              label: Text(
+                caro.onlineStatus == CaroOnlineRoomStatus.rematchRequested
+                    ? 'Accept Rematch'
+                    : (caro.rematchRequestedByMe ? 'Waiting...' : 'Rematch'),
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     return Row(
       children: [
         Expanded(
@@ -424,23 +537,36 @@ class CaroScreen extends StatelessWidget {
     String subtitle;
     Color badgeColor;
 
-    if (caro.winResult != null) {
-      final winner = caro.winResult!.winner;
-      if (caro.gameMode == CaroGameMode.pve) {
-        if (winner == CaroPiece.x) {
-          title = 'VICTORY! 🎉';
-          subtitle = 'You defeated the smart AI bot!';
-          badgeColor = const Color(0xFF2E66FF);
+    if (caro.gameMode == CaroGameMode.online) {
+      final isHost = caro.onlineRole == CaroOnlineRole.host;
+      final myPiece = isHost ? CaroPiece.x : CaroPiece.o;
+
+      if (caro.winResult != null) {
+        final winner = caro.winResult!.winner;
+        if (winner == myPiece) {
+          title = 'VICTORY! 🏆';
+          subtitle = 'Congratulations! You connected 5 pieces in a row!';
+          badgeColor = Colors.green;
         } else {
-          title = 'BOT WINS! 🤖';
-          subtitle = 'AI Bot formed 5 pieces in a row!';
+          title = 'DEFEAT! ⚔️';
+          subtitle = '${caro.opponent?.username ?? "Opponent"} connected 5 pieces in a row!';
           badgeColor = const Color(0xFFFF4838);
         }
       } else {
-        final winnerName = winner == CaroPiece.x ? 'Player 1 (X)' : 'Player 2 (O)';
-        title = '$winnerName Wins! 🏆';
-        subtitle = 'Completed 5 in a row!';
-        badgeColor = winner == CaroPiece.x ? const Color(0xFF2E66FF) : const Color(0xFFFF4838);
+        title = 'DRAW GAME! 🤝';
+        subtitle = 'The board is full with no remaining valid moves!';
+        badgeColor = const Color(0xFF8F7A66);
+      }
+    } else if (caro.winResult != null) {
+      final winner = caro.winResult!.winner;
+      if (winner == CaroPiece.x) {
+        title = 'VICTORY! 🎉';
+        subtitle = 'You defeated the smart AI bot!';
+        badgeColor = const Color(0xFF2E66FF);
+      } else {
+        title = 'BOT WINS! 🤖';
+        subtitle = 'AI Bot formed 5 pieces in a row!';
+        badgeColor = const Color(0xFFFF4838);
       }
     } else {
       title = 'DRAW GAME! 🤝';
@@ -454,7 +580,7 @@ class CaroScreen extends StatelessWidget {
         : 'draw';
 
     supabase.saveCaroMatch(
-      mode: caro.gameMode == CaroGameMode.pvp ? 'pvp' : 'pve',
+      mode: caro.gameMode == CaroGameMode.online ? 'online' : 'pve',
       difficulty: caro.gameMode == CaroGameMode.pve ? caro.difficulty.name : null,
       winner: winnerStr,
       totalMoves: caro.history.length,
@@ -485,7 +611,7 @@ class CaroScreen extends StatelessWidget {
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: 22,
+                  fontSize: 20,
                   fontWeight: FontWeight.w900,
                   color: badgeColor,
                 ),
@@ -512,8 +638,13 @@ class CaroScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      onPressed: () => Navigator.maybePop(context),
-                      child: const Text('Lobby'),
+                      onPressed: () {
+                        if (caro.gameMode == CaroGameMode.online) {
+                          caro.leaveOnlineRoom();
+                        }
+                        Navigator.maybePop(context);
+                      },
+                      child: Text(caro.gameMode == CaroGameMode.online ? 'Leave Room' : 'Lobby'),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -527,8 +658,25 @@ class CaroScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      onPressed: () => caro.newGame(),
-                      child: const Text('Play Again'),
+                      onPressed: () {
+                        if (caro.gameMode == CaroGameMode.online) {
+                          if (caro.onlineStatus == CaroOnlineRoomStatus.rematchRequested) {
+                            caro.acceptOnlineRematch();
+                          } else {
+                            caro.requestOnlineRematch();
+                          }
+                        } else {
+                          caro.newGame();
+                        }
+                      },
+                      child: Text(
+                        caro.gameMode == CaroGameMode.online
+                            ? (caro.onlineStatus == CaroOnlineRoomStatus.rematchRequested
+                                ? 'Accept Rematch'
+                                : (caro.rematchRequestedByMe ? 'Waiting...' : 'Rematch'))
+                            : 'Play Again',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
                     ),
                   ),
                 ],
@@ -536,6 +684,95 @@ class CaroScreen extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildOpponentLeftOverlay(BuildContext context, CaroProvider caro) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Center(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.2),
+                blurRadius: 20,
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'OPPONENT LEFT THE ROOM 🚪',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFFE76F51),
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Your opponent disconnected or left the match.',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: Color(0xFF776E65),
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF8F7A66),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => caro.leaveOnlineRoom(),
+                  child: const Text('Back to Lobby', style: TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showLeaveRoomConfirm(BuildContext context, CaroProvider caro) {
+    showCupertinoDialog(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('Leave Match Room'),
+        content: const Text('Are you sure you want to leave this online match?'),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Stay'),
+          ),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () {
+              Navigator.pop(ctx);
+              caro.leaveOnlineRoom();
+            },
+            child: const Text('Leave'),
+          ),
+        ],
       ),
     );
   }
@@ -589,8 +826,8 @@ class CaroScreen extends StatelessWidget {
           child: Column(
             children: [
               _buildStatRow('Total Matches:', '${stats.totalGames}'),
-              _buildStatRow('Wins (X):', '${stats.xWins}'),
-              _buildStatRow('Wins (O):', '${stats.oWins}'),
+              _buildStatRow('Player Wins (X):', '${stats.xWins}'),
+              _buildStatRow('Opponent Wins (O):', '${stats.oWins}'),
               _buildStatRow('AI Bot Wins:', '${stats.aiWins}'),
               _buildStatRow('Draws:', '${stats.draws}'),
             ],

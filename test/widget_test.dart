@@ -56,9 +56,19 @@ void main() {
 
     // Verify Caro Screen elements
     expect(find.text('Caro (Gomoku)'), findsWidgets);
-    expect(find.text('2 Players'), findsOneWidget);
     expect(find.text('VS AI Bot'), findsOneWidget);
+    expect(find.text('Online Room'), findsOneWidget);
     expect(find.text('Undo'), findsOneWidget);
     expect(find.text('New Game'), findsOneWidget);
+
+    // Tap Online Room mode to open lobby sheet
+    await tester.tap(find.text('Online Room'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Caro Online Multiplayer'), findsOneWidget);
+    expect(find.text('Create Room'), findsOneWidget);
+    expect(find.text('Join Room'), findsOneWidget);
   });
 }
+
+

@@ -478,7 +478,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       _HeroCardData(
         title: 'Caro (Gomoku)',
-        tagline: '5 in a Row Strategy • 2 Players & Smart AI',
+        tagline: '5 in a Row Strategy • VS AI & Online Multiplayer',
         badge: 'NEW • STRATEGY',
         gradientColors: const [Color(0xFF2E66FF), Color(0xFF6B93FF)],
         iconWidget: Container(
@@ -851,7 +851,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _GameItem(
         id: 'caro',
         title: 'Caro (Gomoku)',
-        tagline: '15x15 Grid • 2P & AI Bot',
+        tagline: '15x15 Grid • VS AI & Online',
         category: 'Strategy',
         icon: CupertinoIcons.circle_grid_hex_fill,
         themeColor: const Color(0xFF2E66FF),

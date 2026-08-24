@@ -5,8 +5,8 @@
 enum CaroPiece { none, x, o }
 
 enum CaroGameMode {
-  pvp, // Pass & Play (2 Players)
   pve, // Player vs Smart AI
+  online, // Real-time 2 Players via Room Code
 }
 
 enum CaroDifficulty {
@@ -14,6 +14,76 @@ enum CaroDifficulty {
   medium,
   hard,
 }
+
+enum CaroOnlineRole {
+  host, // Player 1 (Plays X, creates room)
+  guest, // Player 2 (Plays O, joins room)
+  none,
+}
+
+enum CaroOnlineRoomStatus {
+  idle,
+  waitingForOpponent,
+  playing,
+  opponentLeft,
+  rematchRequested,
+  rematchAccepted,
+}
+
+class CaroOnlinePlayer {
+  final String id;
+  final String username;
+  final String avatar;
+  final CaroOnlineRole role;
+  final bool isConnected;
+
+  const CaroOnlinePlayer({
+    required this.id,
+    required this.username,
+    required this.avatar,
+    required this.role,
+    this.isConnected = true,
+  });
+
+  CaroOnlinePlayer copyWith({
+    String? id,
+    String? username,
+    String? avatar,
+    CaroOnlineRole? role,
+    bool? isConnected,
+  }) {
+    return CaroOnlinePlayer(
+      id: id ?? this.id,
+      username: username ?? this.username,
+      avatar: avatar ?? this.avatar,
+      role: role ?? this.role,
+      isConnected: isConnected ?? this.isConnected,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'username': username,
+        'avatar': avatar,
+        'role': role.name,
+        'isConnected': isConnected,
+      };
+
+  factory CaroOnlinePlayer.fromJson(Map<String, dynamic> json) {
+    return CaroOnlinePlayer(
+      id: json['id'] as String? ?? '',
+      username: json['username'] as String? ?? 'Player',
+      avatar: json['avatar'] as String? ?? '🌟',
+      role: json['role'] == 'host'
+          ? CaroOnlineRole.host
+          : (json['role'] == 'guest'
+              ? CaroOnlineRole.guest
+              : CaroOnlineRole.none),
+      isConnected: json['isConnected'] as bool? ?? true,
+    );
+  }
+}
+
 
 class CaroPosition {
   final int row;

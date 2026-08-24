@@ -80,11 +80,14 @@ class SupabaseService extends ChangeNotifier {
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20, 32)}';
   }
 
+  String get effectiveUserId => _effectiveUserId;
+
   String get _effectiveUserId {
     if (_isValidUuid(_userId)) return _userId!;
     _userId = _generateUuidV4();
     return _userId!;
   }
+
 
   Future<void> _loadLocalProfile() async {
     try {
