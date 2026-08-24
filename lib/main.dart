@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'games/caro/providers/caro_provider.dart';
 import 'games/game_2048/providers/game_provider.dart';
+import 'games/sudoku/providers/sudoku_provider.dart';
 import 'screens/home_screen.dart';
 import 'services/app_settings_service.dart';
 import 'services/supabase_service.dart';
@@ -61,6 +62,7 @@ class Game2048App extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => GameProvider()),
         ChangeNotifierProvider(create: (_) => CaroProvider()),
+        ChangeNotifierProvider(create: (_) => SudokuProvider()),
         ChangeNotifierProvider(create: (_) => AppSettingsService()),
         ChangeNotifierProvider(create: (_) => SupabaseService()),
       ],

@@ -27,6 +27,7 @@ class SupabaseService extends ChangeNotifier {
 
   List<LeaderboardEntry2048> _leaderboard2048 = [];
   List<LeaderboardEntryCaro> _leaderboardCaro = [];
+  List<LeaderboardEntrySudoku> _leaderboardSudoku = [];
 
   bool get isInitialized => _isInitialized;
   bool get isLoading => _isLoading;
@@ -39,6 +40,7 @@ class SupabaseService extends ChangeNotifier {
 
   List<LeaderboardEntry2048> get leaderboard2048 => _leaderboard2048;
   List<LeaderboardEntryCaro> get leaderboardCaro => _leaderboardCaro;
+  List<LeaderboardEntrySudoku> get leaderboardSudoku => _leaderboardSudoku;
 
   SupabaseService() {
     _loadLocalProfile();
@@ -269,12 +271,41 @@ class SupabaseService extends ChangeNotifier {
     }
   }
 
+  /// Save Sudoku game completion score & time to Supabase
+  Future<void> saveSudokuScore({
+    required String difficulty,
+    required int timeSeconds,
+    required int mistakes,
+    required int score,
+  }) async {
+    final client = _client;
+    if (!_isInitialized || client == null) return;
+
+    final uId = _effectiveUserId;
+    try {
+      await client.from('sudoku_scores').insert({
+        'user_id': uId,
+        'username': _username,
+        'difficulty': difficulty,
+        'time_seconds': timeSeconds,
+        'mistakes': mistakes,
+        'score': score,
+      });
+      debugPrint('✓ Saved Sudoku score $score ($timeSeconds s) to Supabase sudoku_scores');
+
+      await fetchLeaderboards();
+    } catch (e) {
+      debugPrint('Error saving Sudoku score to Supabase: $e');
+    }
+  }
+
   /// Fetch Global Leaderboards directly from Supabase PostgreSQL database.
   Future<void> fetchLeaderboards() async {
     final client = _client;
     if (!_isInitialized || client == null) {
       _leaderboard2048 = [];
       _leaderboardCaro = [];
+      _leaderboardSudoku = [];
       notifyListeners();
       return;
     }
@@ -335,8 +366,41 @@ class SupabaseService extends ChangeNotifier {
         ..sort((a, b) => b.wins.compareTo(a.wins));
 
       _leaderboardCaro = entriesCaro;
+
+      // 3. Query live Sudoku scores from PostgreSQL table
+      try {
+        final resSudoku = await client
+            .from('sudoku_scores')
+            .select('username, score, difficulty, time_seconds, user_id, created_at')
+            .order('score', ascending: false)
+            .limit(50);
+
+        final List<LeaderboardEntrySudoku> entriesSudoku = [];
+        for (final row in resSudoku as List) {
+          final uName = row['username'] as String? ?? 'Player';
+          final uScore = row['score'] as int? ?? 0;
+          final uDiff = row['difficulty'] as String? ?? 'easy';
+          final uTime = row['time_seconds'] as int? ?? 0;
+          final uId = row['user_id'] as String?;
+          entriesSudoku.add(
+            LeaderboardEntrySudoku(
+              username: uName,
+              avatar: _getAvatarForName(uName),
+              score: uScore,
+              difficulty: uDiff,
+              timeSeconds: uTime,
+              isCurrentUser: uId == _userId || uName == _username,
+            ),
+          );
+        }
+        _leaderboardSudoku = entriesSudoku;
+      } catch (_) {
+        // Table might not exist yet if not migrated
+        _leaderboardSudoku = [];
+      }
+
       _isLoading = false;
-      debugPrint('✓ Fetched live Supabase: ${_leaderboard2048.length} 2048 scores, ${_leaderboardCaro.length} caro players.');
+      debugPrint('✓ Fetched live Supabase: ${_leaderboard2048.length} 2048 scores, ${_leaderboardCaro.length} caro players, ${_leaderboardSudoku.length} sudoku scores.');
       notifyListeners();
     } catch (e) {
       debugPrint('Error fetching data from Supabase: $e');
@@ -387,3 +451,22 @@ class LeaderboardEntryCaro {
     required this.isCurrentUser,
   });
 }
+
+class LeaderboardEntrySudoku {
+  final String username;
+  final String avatar;
+  final int score;
+  final String difficulty;
+  final int timeSeconds;
+  final bool isCurrentUser;
+
+  LeaderboardEntrySudoku({
+    required this.username,
+    required this.avatar,
+    required this.score,
+    required this.difficulty,
+    required this.timeSeconds,
+    required this.isCurrentUser,
+  });
+}
+

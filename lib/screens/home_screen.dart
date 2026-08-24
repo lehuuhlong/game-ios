@@ -8,6 +8,8 @@ import '../games/caro/providers/caro_provider.dart';
 import '../games/caro/screens/caro_screen.dart';
 import '../games/game_2048/providers/game_provider.dart';
 import '../games/game_2048/screens/game_screen.dart';
+import '../games/sudoku/providers/sudoku_provider.dart';
+import '../games/sudoku/screens/sudoku_screen.dart';
 import '../services/app_settings_service.dart';
 import '../services/supabase_service.dart';
 import '../utils/constants.dart';
@@ -57,11 +59,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final gameProvider = context.watch<GameProvider>();
     final caroProvider = context.watch<CaroProvider>();
+    final sudokuProvider = context.watch<SudokuProvider>();
     final settings = context.watch<AppSettingsService>();
     final supabase = context.watch<SupabaseService>();
 
     final hasActive2048 = gameProvider.score > 0 && !gameProvider.isGameOver;
     final hasActiveCaro = caroProvider.history.isNotEmpty && !caroProvider.isGameOver;
+
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7F5F0),
@@ -90,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                child: _buildHeroCarousel(context, gameProvider, caroProvider),
+                child: _buildHeroCarousel(context, gameProvider, caroProvider, sudokuProvider),
               ),
             ),
 
@@ -98,7 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
-                child: _buildAchievementsRail(context, gameProvider, caroProvider, settings),
+                child: _buildAchievementsRail(context, gameProvider, caroProvider, sudokuProvider, settings),
               ),
             ),
 
@@ -133,7 +137,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        '2 Playable • 4 Soon',
+                        '3 Playable • 3 Soon',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
@@ -149,7 +153,7 @@ class _HomeScreenState extends State<HomeScreen> {
             // ── Bento Grid Game Collection ────────────────────────────────
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              sliver: _buildBentoGrid(context, gameProvider, caroProvider),
+              sliver: _buildBentoGrid(context, gameProvider, caroProvider, sudokuProvider),
             ),
 
             // ── Bottom Suggestion Banner ──────────────────────────────────
@@ -443,6 +447,7 @@ class _HomeScreenState extends State<HomeScreen> {
     BuildContext context,
     GameProvider game,
     CaroProvider caro,
+    SudokuProvider sudoku,
   ) {
     final heroItems = [
       _HeroCardData(
@@ -503,30 +508,30 @@ class _HomeScreenState extends State<HomeScreen> {
         onTap: () => _openCaroGame(context),
       ),
       _HeroCardData(
-        title: 'Sudoku & Arcade',
-        tagline: 'Exciting new logic puzzles coming to your Hub!',
-        badge: 'UPCOMING • LOGIC',
+        title: 'Sudoku Master',
+        tagline: '9x9 Logic Challenge • 3 Difficulties & Notes',
+        badge: 'NEW • PUZZLE',
         gradientColors: const [Color(0xFF50E3C2), Color(0xFF4A90E2)],
         iconWidget: Container(
           width: 68,
           height: 68,
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.2),
+            color: const Color(0xFFF3EDE2),
             borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFD4C5B0)),
           ),
           child: const Center(
-            child: Icon(
-              CupertinoIcons.sparkles,
-              color: Colors.white,
-              size: 32,
+            child: Text(
+              '9x9',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+                color: Color(0xFF2A9D8F),
+              ),
             ),
           ),
         ),
-        onTap: () => _showComingSoonDialog(
-          context,
-          'Sudoku Master',
-          'Sudoku logic puzzle is currently under development!',
-        ),
+        onTap: () => _openSudokuGame(context),
       ),
     ];
 
@@ -670,6 +675,7 @@ class _HomeScreenState extends State<HomeScreen> {
     BuildContext context,
     GameProvider game,
     CaroProvider caro,
+    SudokuProvider sudoku,
     AppSettingsService settings,
   ) {
     final achievements = [
@@ -690,6 +696,12 @@ class _HomeScreenState extends State<HomeScreen> {
         desc: 'Win 5 Caro matches',
         icon: '⚔️',
         isUnlocked: (caro.stats.xWins + caro.stats.oWins) >= 5,
+      ),
+      _AchievementData(
+        title: 'Sudoku Solver',
+        desc: 'Solve your first Sudoku puzzle',
+        icon: '🧩',
+        isUnlocked: sudoku.stats.gamesWon >= 1,
       ),
       _AchievementData(
         title: 'Bot Conqueror',
@@ -835,6 +847,7 @@ class _HomeScreenState extends State<HomeScreen> {
     BuildContext context,
     GameProvider game,
     CaroProvider caro,
+    SudokuProvider sudoku,
   ) {
     final allGames = [
       _GameItem(
@@ -862,17 +875,15 @@ class _HomeScreenState extends State<HomeScreen> {
       _GameItem(
         id: 'sudoku',
         title: 'Sudoku Master',
-        tagline: 'Classic 9x9 Grid Puzzle',
+        tagline: 'Classic 9x9 Logic Puzzle',
         category: 'Puzzle',
         icon: CupertinoIcons.number_square_fill,
         themeColor: const Color(0xFF50E3C2),
-        isReady: false,
-        onTap: () => _showComingSoonDialog(
-          context,
-          'Sudoku Master',
-          'Sudoku logic puzzle is currently under development!',
-        ),
+        isReady: true,
+        highScore: sudoku.stats.gamesWon > 0 ? '${sudoku.stats.gamesWon} Won' : null,
+        onTap: () => _openSudokuGame(context),
       ),
+
       _GameItem(
         id: 'snake',
         title: 'Snake Retro',
@@ -1159,6 +1170,17 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  void _openSudokuGame(BuildContext context) {
+    HapticFeedback.mediumImpact();
+    Navigator.push(
+      context,
+      CupertinoPageRoute(
+        builder: (_) => const SudokuScreen(),
+      ),
+    );
+  }
+
 
   void _showComingSoonDialog(BuildContext context, String title, String description) {
     HapticFeedback.lightImpact();
@@ -1523,10 +1545,13 @@ class _LeaderboardSheetState extends State<_LeaderboardSheet> {
               child: Row(
                 children: [
                   Expanded(
-                    child: _tabButton('2048 Scores', 0, const Color(0xFFEDC22E)),
+                    child: _tabButton('2048', 0, const Color(0xFFEDC22E)),
                   ),
                   Expanded(
-                    child: _tabButton('Caro Victories', 1, const Color(0xFF2E66FF)),
+                    child: _tabButton('Caro', 1, const Color(0xFF2E66FF)),
+                  ),
+                  Expanded(
+                    child: _tabButton('Sudoku', 2, const Color(0xFF50E3C2)),
                   ),
                 ],
               ),
@@ -1540,8 +1565,11 @@ class _LeaderboardSheetState extends State<_LeaderboardSheet> {
                   ? const Center(child: CupertinoActivityIndicator())
                   : _selectedTab == 0
                       ? _build2048Leaderboard()
-                      : _buildCaroLeaderboard(),
+                      : _selectedTab == 1
+                          ? _buildCaroLeaderboard()
+                          : _buildSudokuLeaderboard(),
             ),
+
           ],
         ),
       ),
@@ -1671,6 +1699,51 @@ class _LeaderboardSheetState extends State<_LeaderboardSheet> {
       },
     );
   }
+
+  Widget _buildSudokuLeaderboard() {
+    final list = widget.supabase.leaderboardSudoku;
+    if (list.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(CupertinoIcons.number_square_fill, size: 36, color: Color(0xFFD4C5B0)),
+            const SizedBox(height: 10),
+            const Text(
+              'No Sudoku scores in database yet.',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF776E65)),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Solve a Sudoku puzzle to place your score!',
+              style: TextStyle(fontSize: 12, color: darkTextColor.withValues(alpha: 0.6)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ListView.separated(
+      physics: const BouncingScrollPhysics(),
+      itemCount: list.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final entry = list[index];
+        final rank = index + 1;
+        final m = (entry.timeSeconds ~/ 60).toString().padLeft(2, '0');
+        final s = (entry.timeSeconds % 60).toString().padLeft(2, '0');
+        return _buildRankRow(
+          rank: rank,
+          avatar: entry.avatar,
+          name: '${entry.username} (${entry.difficulty.toUpperCase()})',
+          scoreLabel: '$m:$s • ${entry.score} pts',
+          isCurrentUser: entry.isCurrentUser,
+          badgeColor: const Color(0xFF50E3C2),
+        );
+      },
+    );
+  }
+
 
   Widget _buildRankRow({
     required int rank,
